@@ -1,0 +1,225 @@
+// Prisma Schema for Super Board Backend
+// Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER MODEL
+// ============================================
+model User {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  passwordHash   String    @map("password_hash")
+  fullName       String?   @map("full_name")
+  avatarUrl      String?   @map("avatar_url")
+  emailVerified  Boolean   @default(false) @map("email_verified")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  boards          Board[]
+  projects        Project[]
+  analyticsEvents AnalyticsEvent[]
+  refreshTokens   RefreshToken[]
+
+  @@map("users")
+}
+
+// ============================================
+// REFRESH TOKEN MODEL (for JWT refresh)
+// ============================================
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  revoked   Boolean  @default(false)
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+// ============================================
+// BOARD MODEL
+// ============================================
+model Board {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  boardName       String    @map("board_name")
+  boardId         String    @unique @map("board_id") // e.g., "SuperBoard_001"
+  macAddress      String?   @unique @map("mac_address")
+  firmwareVersion String?   @map("firmware_version")
+  lastSeen        DateTime? @map("last_seen")
+  status          BoardStatus @default(OFFLINE)
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  boardProjects BoardProject[]
+
+  @@index([userId])
+  @@map("boards")
+}
+
+enum BoardStatus {
+  ONLINE
+  OFFLINE
+  UPDATING
+}
+
+// ============================================
+// PROJECT MODEL
+// ============================================
+model Project {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  title        String
+  description  String?
+  blocksJson   Json     @map("blocks_json") // Blockly workspace JSON
+  thumbnailUrl String?  @map("thumbnail_url")
+  isPublic     Boolean  @default(false) @map("is_public")
+  likesCount   Int      @default(0) @map("likes_count")
+  viewsCount   Int      @default(0) @map("views_count")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  versions        ProjectVersion[]
+  boardProjects   BoardProject[]
+  likes           ProjectLike[]
+
+  @@index([userId])
+  @@index([isPublic])
+  @@map("projects")
+}
+
+// ============================================
+// PROJECT VERSION MODEL (History)
+// ============================================
+model ProjectVersion {
+  id            String   @id @default(uuid())
+  projectId     String   @map("project_id")
+  blocksJson    Json     @map("blocks_json")
+  versionNumber Int      @map("version_number")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  // Relations
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_versions")
+}
+
+// ============================================
+// PROJECT LIKE MODEL
+// ============================================
+model ProjectLike {
+  id        String   @id @default(uuid())
+  projectId String   @map("project_id")
+  likedBy   String   @map("liked_by") // User ID who liked
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, likedBy])
+  @@map("project_likes")
+}
+
+// ============================================
+// BOARD-PROJECT MAPPING
+// ============================================
+model BoardProject {
+  id         String   @id @default(uuid())
+  boardId    String   @map("board_id")
+  projectId  String   @map("project_id")
+  deployedAt DateTime @default(now()) @map("deployed_at")
+  isActive   Boolean  @default(true) @map("is_active")
+
+  // Relations
+  board   Board   @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([boardId])
+  @@index([projectId])
+  @@map("board_projects")
+}
+
+// ============================================
+// FIRMWARE VERSION MODEL
+// ============================================
+model FirmwareVersion {
+  id           String   @id @default(uuid())
+  version      String   @unique
+  downloadUrl  String   @map("download_url")
+  releaseNotes String?  @map("release_notes")
+  isStable     Boolean  @default(true) @map("is_stable")
+  fileSize     Int?     @map("file_size") // in bytes
+  checksum     String?  // MD5 or SHA256
+  releasedAt   DateTime @default(now()) @map("released_at")
+
+  @@map("firmware_versions")
+}
+
+// ============================================
+// ANALYTICS EVENT MODEL
+// ============================================
+model AnalyticsEvent {
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
+  eventType String   @map("event_type") // login, project_run, board_connect, etc.
+  eventData Json?    @map("event_data")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([eventType])
+  @@index([createdAt])
+  @@map("analytics_events")
+}
+
+// ============================================
+// EMAIL VERIFICATION TOKEN
+// ============================================
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([email])
+  @@map("email_verification_tokens")
+}
+
+// ============================================
+// PASSWORD RESET TOKEN
+// ============================================
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([email])
+  @@map("password_reset_tokens")
+}

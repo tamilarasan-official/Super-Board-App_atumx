@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Network Security Configuration
+  Development mode: Allows cleartext (HTTP) traffic to all domains
+  Required for communication with ESP32 boards
+
+  WARNING: For production, restrict to specific IPs only
+-->
+<network-security-config>
+    <!-- Development: Allow cleartext for all domains -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
